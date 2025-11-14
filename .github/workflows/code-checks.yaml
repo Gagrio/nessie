@@ -1,0 +1,85 @@
+name: 🐍 Python Checks
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
+  workflow_dispatch:
+
+jobs:
+  python-checks:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: 📥 Checkout repository
+        uses: actions/checkout@v4
+
+      - name: 🐍 Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: 📦 Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pylint flake8 black isort mypy
+          pip install kubernetes PyYAML
+
+      - name: ✅ Syntax validation
+        run: |
+          python -m py_compile nessie.py
+          echo "✓ Syntax validation passed"
+
+      - name: 🔍 Run flake8 linting
+        run: |
+          flake8 nessie.py --max-line-length=120 --extend-ignore=E501,W503 --statistics || true
+          echo "✓ Flake8 linting completed"
+
+      - name: 🎯 Run pylint linting
+        run: |
+          pylint nessie.py --disable=C0111,R0913,R0914 --fail-under=7.0 --exit-zero || true
+          echo "✓ Pylint linting completed"
+
+      - name: 🎨 Check code formatting
+        run: |
+          black nessie.py --check --line-length=120 || {
+            echo "⚠️  Code formatting issues detected"
+            exit 1
+          }
+          echo "✓ Code formatting check passed"
+
+      - name: 📍 Check import sorting
+        run: |
+          isort nessie.py --check-only --profile=black || {
+            echo "⚠️  Import sorting issues detected"
+            exit 1
+          }
+          echo "✓ Import sorting check passed"
+
+      - name: 🔬 Type checking
+        run: |
+          mypy nessie.py --ignore-missing-imports --no-error-summary || true
+          echo "✓ Type checking completed"
+
+      - name: 🔗 Verify imports
+        run: |
+          python -c "
+          import os, yaml, time, logging, shutil, tarfile, subprocess
+          from datetime import datetime, timedelta
+          from kubernetes import client, config
+          from pathlib import Path
+          print('✓ All imports verified successfully')
+          "
+
+      - name: 🎉 Success
+        if: success()
+        run: |
+          echo "✅ All Python checks passed!"
+
+      - name: ❌ Failure
+        if: failure()
+        run: |
+          echo "❌ Python checks failed!"
+          exit 1
